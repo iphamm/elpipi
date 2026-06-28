@@ -1,4 +1,3 @@
-// backend/controllers/authController.js
 const bcrypt   = require('bcrypt');
 const jwt      = require('jsonwebtoken');
 const { pool } = require('../config/database');
@@ -8,7 +7,7 @@ async function login(req, res) {
   if (!email || !password)
     return res.status(400).json({ success: false, message: 'Email dan password wajib diisi.' });
   try {
-    const [rows] = await pool.execute('SELECT * FROM users WHERE email = ? AND is_active = 1', [email]);
+    const { rows } = await pool.query('SELECT * FROM users WHERE email = $1 AND is_active = 1', [email]);
     if (!rows.length)
       return res.status(401).json({ success: false, message: 'Email atau password salah.' });
 
@@ -17,7 +16,7 @@ async function login(req, res) {
     if (!valid)
       return res.status(401).json({ success: false, message: 'Email atau password salah.' });
 
-    await pool.execute('UPDATE users SET last_login = NOW() WHERE id = ?', [user.id]);
+    await pool.query('UPDATE users SET last_login = NOW() WHERE id = $1', [user.id]);
 
     const token = jwt.sign(
       { id: user.id, name: user.name, email: user.email, role: user.role },
@@ -36,16 +35,14 @@ async function register(req, res) {
   const { name, email, password, role } = req.body;
   if (!name || !email || !password)
     return res.status(400).json({ success: false, message: 'Nama, email, dan password wajib diisi.' });
-  if (role && !['admin','analyst','viewer'].includes(role))
-    return res.status(400).json({ success: false, message: 'Role tidak valid.' });
   try {
-    const [existing] = await pool.execute('SELECT id FROM users WHERE email = ?', [email]);
+    const { rows: existing } = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
     if (existing.length)
       return res.status(409).json({ success: false, message: 'Email sudah terdaftar.' });
 
     const hashed = await bcrypt.hash(password, 10);
-    const [rows] = await pool.execute(
-      'INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?) RETURNING id',
+    const { rows } = await pool.query(
+      'INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, $4) RETURNING id',
       [name, email, hashed, role || 'viewer']
     );
     res.status(201).json({ success: true, message: 'Pengguna berhasil dibuat.', userId: rows[0].id });
@@ -57,7 +54,7 @@ async function register(req, res) {
 
 async function listUsers(req, res) {
   try {
-    const [rows] = await pool.execute(
+    const { rows } = await pool.query(
       'SELECT id, name, email, role, is_active, last_login, created_at FROM users ORDER BY created_at DESC'
     );
     res.json({ success: true, data: rows });
@@ -69,7 +66,7 @@ async function listUsers(req, res) {
 async function toggleUser(req, res) {
   const { is_active } = req.body;
   try {
-    await pool.execute('UPDATE users SET is_active = ? WHERE id = ?', [is_active ? 1 : 0, req.params.id]);
+    await pool.query('UPDATE users SET is_active = $1 WHERE id = $2', [is_active ? 1 : 0, req.params.id]);
     res.json({ success: true, message: `Pengguna berhasil ${is_active ? 'diaktifkan' : 'dinonaktifkan'}.` });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Gagal mengubah status pengguna.' });
@@ -78,16 +75,14 @@ async function toggleUser(req, res) {
 
 async function changePassword(req, res) {
   const { oldPassword, newPassword } = req.body;
-  if (!oldPassword || !newPassword || newPassword.length < 6)
-    return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
   try {
-    const [rows] = await pool.execute('SELECT password FROM users WHERE id = ?', [req.user.id]);
+    const { rows } = await pool.query('SELECT password FROM users WHERE id = $1', [req.user.id]);
     const valid  = await bcrypt.compare(oldPassword, rows[0].password);
     if (!valid)
       return res.status(401).json({ success: false, message: 'Password lama tidak sesuai.' });
 
     const hashed = await bcrypt.hash(newPassword, 10);
-    await pool.execute('UPDATE users SET password = ? WHERE id = ?', [hashed, req.user.id]);
+    await pool.query('UPDATE users SET password = $1 WHERE id = $2', [hashed, req.user.id]);
     res.json({ success: true, message: 'Password berhasil diubah.' });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Gagal mengubah password.' });
