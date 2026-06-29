@@ -3,10 +3,10 @@ const { pool } = require('../config/database');
 
 async function listNotes(req, res) {
   try {
-    const [rows] = await pool.execute(
+    const { rows } = await pool.query(
       `SELECT n.id, n.judul, n.isi_teks, n.created_at, n.updated_at, d.title AS document_title
        FROM catatan n LEFT JOIN documents d ON n.document_id = d.id
-       WHERE n.user_id = ? ORDER BY n.updated_at DESC`,
+       WHERE n.user_id = $1 ORDER BY n.updated_at DESC`,
       [req.user.id]
     );
     res.json({ success: true, data: rows });
@@ -20,8 +20,8 @@ async function createNote(req, res) {
   if (!judul?.trim() || !isi_teks?.trim())
     return res.status(400).json({ success: false, message: 'Judul dan isi catatan wajib diisi.' });
   try {
-    const [rows] = await pool.execute(
-      'INSERT INTO catatan (user_id, document_id, judul, isi_teks) VALUES (?, ?, ?, ?) RETURNING id',
+    const { rows } = await pool.query(
+      'INSERT INTO catatan (user_id, document_id, judul, isi_teks) VALUES ($1, $2, $3, $4) RETURNING id',
       [req.user.id, document_id || null, judul.trim(), isi_teks.trim()]
     );
     res.status(201).json({ success: true, message: 'Catatan berhasil dibuat.', noteId: rows[0].id });
@@ -35,8 +35,8 @@ async function updateNote(req, res) {
   if (!judul?.trim() || !isi_teks?.trim())
     return res.status(400).json({ success: false, message: 'Judul dan isi catatan wajib diisi.' });
   try {
-    const [rows] = await pool.execute(
-      'UPDATE catatan SET judul = ?, isi_teks = ? WHERE id = ? AND user_id = ? RETURNING id',
+    const { rows } = await pool.query(
+      'UPDATE catatan SET judul = $1, isi_teks = $2 WHERE id = $3 AND user_id = $4 RETURNING id',
       [judul.trim(), isi_teks.trim(), req.params.id, req.user.id]
     );
     if (!rows.length)
@@ -49,8 +49,8 @@ async function updateNote(req, res) {
 
 async function deleteNote(req, res) {
   try {
-    const [rows] = await pool.execute(
-      'DELETE FROM catatan WHERE id = ? AND user_id = ? RETURNING id',
+    const { rows } = await pool.query(
+      'DELETE FROM catatan WHERE id = $1 AND user_id = $2 RETURNING id',
       [req.params.id, req.user.id]
     );
     if (!rows.length)
